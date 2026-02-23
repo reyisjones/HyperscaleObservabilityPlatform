@@ -10,7 +10,7 @@ pytest-timeout==2.3.1
 httpx==0.28.1
 
 # Load testing
-locust==2.32.3
+locust==2.43.3
 
 # Code quality
 ruff==0.8.4
