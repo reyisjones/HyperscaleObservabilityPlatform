@@ -1,0 +1,22 @@
+---
+# Production environment overrides
+
+adx:
+  max_pool_size: 50
+  query_timeout_seconds: 30
+
+redis:
+  max_connections: 200
+  ttl_seconds: 600
+
+sampling:
+  head_sample_rate: 0.10
+  anomaly_retention_rate: 1.0
+
+processing:
+  max_concurrent_windows: 100000
+  causal_graph_max_nodes: 2000
+
+observability:
+  environment: prod
+  log_level: WARNING

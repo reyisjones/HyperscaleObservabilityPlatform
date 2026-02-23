@@ -1,0 +1,61 @@
+---
+# Base platform configuration
+# Overridden per environment by dev.yaml / staging.yaml / prod.yaml
+
+event_hubs:
+  connection_string: ""                # Set via OBS_EVENT_HUBS_CONNECTION_STRING
+  namespace: ""                        # Set via OBS_EVENT_HUBS_NAMESPACE
+  hubs:
+    traces: traces-raw
+    metrics: metrics-raw
+    logs: logs-raw
+    flows: network-flows
+    control: control-signals
+  producer:
+    max_queue_size: 50000
+    flush_interval_ms: 100
+    max_batch_size_bytes: 1048576      # 1 MiB
+  consumer:
+    prefetch_count: 300
+    max_batch_size: 500
+    max_wait_time_seconds: 5
+
+adx:
+  cluster_uri: ""                      # Set via OBS_ADX_CLUSTER_URI
+  database: observability
+  max_pool_size: 20
+  query_timeout_seconds: 60
+
+storage:
+  connection_string: ""                # Set via OBS_STORAGE_CONNECTION_STRING
+  warm_container: warm-telemetry
+  cold_container: cold-telemetry
+
+redis:
+  host: localhost
+  port: 6379
+  db: 0
+  max_connections: 50
+  ttl_seconds: 300                     # 5-minute LRU hop cache TTL
+
+sampling:
+  head_sample_rate: 0.10               # 10% head sample
+  anomaly_retention_rate: 1.0          # 100% for loss > threshold
+  loss_threshold_percent: 1.0          # Trigger anomaly retention above 1%
+
+processing:
+  flow_window_seconds: 30
+  max_concurrent_windows: 10000
+  loss_confidence_min: 0.3
+  causal_graph_max_nodes: 500
+
+otlp:
+  endpoint: http://localhost:4317
+  timeout_seconds: 30
+  headers: {}
+
+observability:
+  service_name: obs-platform
+  service_version: "1.0.0"
+  environment: dev
+  log_level: INFO

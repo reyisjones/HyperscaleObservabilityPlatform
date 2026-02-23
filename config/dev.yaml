@@ -1,0 +1,17 @@
+---
+# Development environment overrides
+
+event_hubs:
+  producer:
+    max_queue_size: 10000
+    flush_interval_ms: 200
+
+redis:
+  host: localhost
+
+sampling:
+  head_sample_rate: 1.0               # Capture everything in dev
+
+observability:
+  environment: dev
+  log_level: DEBUG
