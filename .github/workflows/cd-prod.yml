@@ -1,0 +1,125 @@
+name: CD – Deploy Production
+
+on:
+  push:
+    tags: ['v*.*.*']
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: 'Type DEPLOY to confirm production deployment'
+        required: true
+
+permissions:
+  contents: read
+  id-token: write
+
+env:
+  LOCATION: eastus2
+  ENVIRONMENT: prod
+
+jobs:
+  validate:
+    name: Validate input
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check confirmation
+        if: github.event_name == 'workflow_dispatch'
+        run: |
+          if [ "${{ github.event.inputs.confirm }}" != "DEPLOY" ]; then
+            echo "::error::Must type DEPLOY to confirm production deployment"
+            exit 1
+          fi
+
+  deploy-infra:
+    name: Deploy Bicep (prod)
+    runs-on: ubuntu-latest
+    needs: validate
+    environment: production     # Requires environment approval in GitHub
+    outputs:
+      aksClusterName: ${{ steps.deploy.outputs.aksClusterName }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Azure login (OIDC)
+        uses: azure/login@v2
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID_PROD }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID_PROD }}
+
+      - name: Bicep what-if
+        uses: azure/arm-deploy@v2
+        with:
+          scope: subscription
+          region: ${{ env.LOCATION }}
+          template: infra/main.bicep
+          parameters: infra/environments/prod.bicepparam
+          deploymentMode: Validate
+
+      - name: Bicep deploy
+        id: deploy
+        uses: azure/arm-deploy@v2
+        with:
+          scope: subscription
+          region: ${{ env.LOCATION }}
+          template: infra/main.bicep
+          parameters: infra/environments/prod.bicepparam
+          deploymentName: obs-prod-${{ github.sha }}
+
+  build-push:
+    name: Build & Push Images
+    runs-on: ubuntu-latest
+    needs: deploy-infra
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Azure login (OIDC)
+        uses: azure/login@v2
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID_PROD }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID_PROD }}
+
+      - name: Login to ACR
+        run: az acr login --name ${{ secrets.ACR_NAME_PROD }}
+
+      - name: Build and push query-api
+        uses: docker/build-push-action@v5
+        with:
+          context: .
+          file: ./docker/query-api.Dockerfile
+          push: true
+          tags: |
+            ${{ secrets.ACR_NAME_PROD }}.azurecr.io/query-api:${{ github.sha }}
+            ${{ secrets.ACR_NAME_PROD }}.azurecr.io/query-api:latest
+
+  deploy-k8s:
+    name: Deploy to AKS (prod) – Blue/Green
+    runs-on: ubuntu-latest
+    needs: [deploy-infra, build-push]
+    environment: production
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Azure login (OIDC)
+        uses: azure/login@v2
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID_PROD }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID_PROD }}
+
+      - name: Get AKS credentials
+        run: |
+          az aks get-credentials \
+            --resource-group rg-obs-prod-${{ env.LOCATION }} \
+            --name ${{ needs.deploy-infra.outputs.aksClusterName }}
+
+      - name: Deploy manifests (prod overlay)
+        run: |
+          kubectl apply -k k8s/overlays/prod
+          kubectl rollout status deployment/query-api -n observability --timeout=10m
+
+      - name: Smoke test
+        run: |
+          ENDPOINT=$(kubectl get svc query-api -n observability -o jsonpath='{.status.loadBalancer.ingress[0].ip}')
+          curl -sf "http://${ENDPOINT}:8080/healthz" || exit 1
