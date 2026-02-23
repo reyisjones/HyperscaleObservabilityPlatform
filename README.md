@@ -127,8 +127,8 @@ A globally distributed **OpenTelemetry-based observability platform** for Azure 
 
 ```bash
 # 1. Clone the repository
-git clone https://github.com/your-org/hyperscale-observability.git
-cd hyperscale-observability
+git clone https://github.com/reyisjones/HyperscaleObservabilityPlatform.git
+cd HyperscaleObservabilityPlatform
 
 # 2. Create a virtual environment
 python -m venv .venv
@@ -255,7 +255,7 @@ Copy `.env.example` → `.env` and fill in values. Key variables:
 Contributions are welcome! Please read [CONTRIBUTING.md](CONTRIBUTING.md) before opening a pull request.
 
 Quick steps:
-1. Fork the repository
+1. Fork the repository: [github.com/reyisjones/HyperscaleObservabilityPlatform](https://github.com/reyisjones/HyperscaleObservabilityPlatform)
 2. Create a feature branch: `git checkout -b feat/your-feature`
 3. Commit using [Conventional Commits](https://www.conventionalcommits.org/)
 4. Push and open a PR against `main`

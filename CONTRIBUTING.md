@@ -49,8 +49,8 @@ Open a [Feature Request issue](.github/ISSUE_TEMPLATE/feature_request.md) with a
 
 ```bash
 # Clone your fork
-git clone https://github.com/<your-username>/hyperscale-observability.git
-cd hyperscale-observability
+git clone https://github.com/<your-username>/HyperscaleObservabilityPlatform.git
+cd HyperscaleObservabilityPlatform
 
 # Create a virtual environment
 python -m venv .venv
@@ -163,4 +163,4 @@ ci: add secret-scanning workflow
 
 ## Questions?
 
-Open a [Discussion](https://github.com/your-org/hyperscale-observability/discussions) for questions that don't fit an issue.
+Open a [Discussion](https://github.com/reyisjones/HyperscaleObservabilityPlatform/discussions) for questions that don't fit an issue.

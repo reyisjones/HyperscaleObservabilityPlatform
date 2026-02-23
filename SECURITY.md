@@ -18,7 +18,7 @@ We take security seriously. If you discover a vulnerability, please report it re
 ### Option 1 – GitHub Private Vulnerability Reporting (preferred)
 
 Use GitHub's built-in private advisory system:
-[https://github.com/your-org/hyperscale-observability/security/advisories/new](https://github.com/your-org/hyperscale-observability/security/advisories/new)
+[https://github.com/reyisjones/HyperscaleObservabilityPlatform/security/advisories/new](https://github.com/reyisjones/HyperscaleObservabilityPlatform/security/advisories/new)
 
 ### Option 2 – Email
 
