@@ -1,0 +1,73 @@
+receivers:
+  otlp:
+    protocols:
+      grpc:
+        endpoint: 0.0.0.0:4317
+      http:
+        endpoint: 0.0.0.0:4318
+
+processors:
+  # Remove sensitive attributes
+  attributes/sanitize:
+    actions:
+      - key: http.request.header.authorization
+        action: delete
+      - key: http.request.header.cookie
+        action: delete
+
+  # Add host metadata
+  resourcedetection:
+    detectors: [azure, aks, env]
+    timeout: 30s
+
+  # Batch for throughput
+  batch:
+    send_batch_size: 8192
+    timeout: 200ms
+    send_batch_max_size: 16384
+
+  # Memory limiter – prevents OOM
+  memory_limiter:
+    check_interval: 1s
+    limit_mib: 512
+    spike_limit_mib: 128
+
+exporters:
+  # Export to gateway collector
+  otlp/gateway:
+    endpoint: obs-collector-gateway.observability.svc.cluster.local:4317
+    tls:
+      insecure: false
+      ca_file: /etc/ssl/certs/ca-certificates.crt
+    retry_on_failure:
+      enabled: true
+      initial_interval: 5s
+      max_interval: 30s
+      max_elapsed_time: 300s
+
+extensions:
+  health_check:
+    endpoint: 0.0.0.0:13133
+  pprof:
+    endpoint: 0.0.0.0:1777
+
+service:
+  extensions: [health_check, pprof]
+  telemetry:
+    logs:
+      level: info
+    metrics:
+      address: 0.0.0.0:8888
+  pipelines:
+    traces:
+      receivers: [otlp]
+      processors: [memory_limiter, attributes/sanitize, resourcedetection, batch]
+      exporters: [otlp/gateway]
+    metrics:
+      receivers: [otlp]
+      processors: [memory_limiter, resourcedetection, batch]
+      exporters: [otlp/gateway]
+    logs:
+      receivers: [otlp]
+      processors: [memory_limiter, attributes/sanitize, resourcedetection, batch]
+      exporters: [otlp/gateway]

@@ -1,0 +1,1 @@
+"""ADX table schemas."""

@@ -1,0 +1,99 @@
+receivers:
+  otlp:
+    protocols:
+      grpc:
+        endpoint: 0.0.0.0:4317
+        max_recv_msg_size_mib: 32
+      http:
+        endpoint: 0.0.0.0:4318
+
+processors:
+  memory_limiter:
+    check_interval: 1s
+    limit_mib: 4096
+    spike_limit_mib: 1024
+
+  # Adaptive tail sampling
+  tail_sampling:
+    decision_wait: 10s
+    num_traces: 200000
+    expected_new_traces_per_sec: 1000
+    policies:
+      # Always keep traces with errors
+      - name: errors-policy
+        type: status_code
+        status_code: { status_codes: [ERROR] }
+      # Always keep slow traces (p99 > 1s)
+      - name: latency-policy
+        type: latency
+        latency: { threshold_ms: 1000 }
+      # Keep traces with packet loss
+      - name: loss-policy
+        type: string_attribute
+        string_attribute: { key: "network.packet.loss", values: ["true"] }
+      # 10% head sample for everything else
+      - name: probabilistic-policy
+        type: probabilistic
+        probabilistic: { sampling_percentage: 10 }
+
+  batch:
+    send_batch_size: 16384
+    timeout: 100ms
+    send_batch_max_size: 32768
+
+  resourcedetection:
+    detectors: [azure, env]
+    timeout: 30s
+
+exporters:
+  # Azure Event Hubs via OTLP
+  otlp/eventhubs:
+    endpoint: ${OTLP_EVENTHUBS_ENDPOINT}
+    tls:
+      insecure: false
+    headers:
+      Authorization: "Bearer ${EVENTHUBS_TOKEN}"
+    retry_on_failure:
+      enabled: true
+      initial_interval: 10s
+      max_elapsed_time: 600s
+    sending_queue:
+      enabled: true
+      num_consumers: 20
+      queue_size: 20000
+
+  # Azure Monitor (fallback)
+  azuremonitor:
+    endpoint: "https://dc.services.visualstudio.com/v2/track"
+    instrumentation_key: ${APPINSIGHTS_INSTRUMENTATION_KEY}
+
+  prometheus:
+    endpoint: "0.0.0.0:9090"
+    namespace: obs
+
+extensions:
+  health_check:
+    endpoint: 0.0.0.0:13133
+  zpages:
+    endpoint: 0.0.0.0:55679
+
+service:
+  extensions: [health_check, zpages]
+  telemetry:
+    logs:
+      level: warn
+    metrics:
+      address: 0.0.0.0:8888
+  pipelines:
+    traces:
+      receivers: [otlp]
+      processors: [memory_limiter, tail_sampling, resourcedetection, batch]
+      exporters: [otlp/eventhubs]
+    metrics:
+      receivers: [otlp]
+      processors: [memory_limiter, resourcedetection, batch]
+      exporters: [otlp/eventhubs, prometheus]
+    logs:
+      receivers: [otlp]
+      processors: [memory_limiter, resourcedetection, batch]
+      exporters: [otlp/eventhubs]
