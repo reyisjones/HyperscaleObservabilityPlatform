@@ -1,0 +1,74 @@
+services:
+  redis:
+    image: redis:7-alpine
+    ports: ["6379:6379"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+
+  # Azurite – local Azure Blob Storage emulator
+  azurite:
+    image: mcr.microsoft.com/azure-storage/azurite:latest
+    ports:
+      - "10000:10000"   # Blob
+      - "10001:10001"   # Queue
+    volumes:
+      - azurite_data:/data
+    command: azurite --blobHost 0.0.0.0 --queueHost 0.0.0.0
+
+  # OTEL Collector in all-in-one mode
+  otel-collector:
+    image: otel/opentelemetry-collector-contrib:0.112.0
+    ports:
+      - "4317:4317"
+      - "4318:4318"
+      - "8888:8888"
+      - "9090:9090"
+    command: ["--config=/conf/local.yaml"]
+    volumes:
+      - ./config/otel-local.yaml:/conf/local.yaml:ro
+
+  # Query API
+  query-api:
+    build:
+      context: .
+      dockerfile: docker/query-api.Dockerfile
+    ports: ["8080:8080"]
+    environment:
+      OBS_ENV: dev
+      CONFIG_PATH: /app/config/base.yaml
+      OBS_ADX_CLUSTER_URI: ""          # Leave blank; mock in tests
+      OBS_REDIS_HOST: redis
+      OBS_OTLP_ENDPOINT: http://otel-collector:4317
+    depends_on:
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-sf", "http://localhost:8080/healthz"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+  # Prometheus (local metrics viewing)
+  prometheus:
+    image: prom/prometheus:v2.54.1
+    ports: ["9091:9090"]
+    volumes:
+      - ./config/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+
+  # Grafana
+  grafana:
+    image: grafana/grafana:11.3.0
+    ports: ["3000:3000"]
+    environment:
+      GF_AUTH_DISABLE_LOGIN_FORM: "false"
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
+    volumes:
+      - grafana_data:/var/lib/grafana
+
+volumes:
+  azurite_data:
+  grafana_data:
