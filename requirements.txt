@@ -1,9 +1,9 @@
 # Core runtime dependencies
-opentelemetry-sdk==1.28.0
-opentelemetry-exporter-otlp-proto-grpc==1.28.0
-opentelemetry-exporter-otlp-proto-http==1.28.0
-opentelemetry-instrumentation-fastapi==0.49b0
-opentelemetry-instrumentation-httpx==0.49b0
+opentelemetry-sdk==1.39.1
+opentelemetry-exporter-otlp-proto-grpc==1.39.1
+opentelemetry-exporter-otlp-proto-http==1.39.1
+opentelemetry-instrumentation-fastapi==0.60b1
+opentelemetry-instrumentation-httpx==0.60b1
 
 # Azure SDKs
 azure-eventhub==5.12.0
