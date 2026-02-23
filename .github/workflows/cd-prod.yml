@@ -84,7 +84,7 @@ jobs:
         run: az acr login --name ${{ secrets.ACR_NAME_PROD }}
 
       - name: Build and push query-api
-        uses: docker/build-push-action@v5
+        uses: docker/build-push-action@v6
         with:
           context: .
           file: ./docker/query-api.Dockerfile
