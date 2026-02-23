@@ -1,0 +1,142 @@
+---
+# Namespace
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: observability
+  labels:
+    pod-security.kubernetes.io/enforce: restricted
+---
+# Query API Deployment
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: query-api
+  namespace: observability
+  labels:
+    app: query-api
+    version: v1
+spec:
+  replicas: 3
+  selector:
+    matchLabels:
+      app: query-api
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+  template:
+    metadata:
+      labels:
+        app: query-api
+        azure.workload.identity/use: "true"
+    spec:
+      serviceAccountName: query-api-sa
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: query-api
+          image: placeholder/query-api:latest
+          imagePullPolicy: Always
+          ports:
+            - containerPort: 8080
+              name: http
+          env:
+            - name: OBS_ENV
+              value: prod
+            - name: CONFIG_PATH
+              value: /config/base.yaml
+          envFrom:
+            - secretRef:
+                name: query-api-secrets
+          resources:
+            requests:
+              cpu: 500m
+              memory: 512Mi
+            limits:
+              cpu: "2"
+              memory: 2Gi
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: 8080
+            initialDelaySeconds: 10
+            periodSeconds: 5
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: 8080
+            initialDelaySeconds: 30
+            periodSeconds: 15
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: [ALL]
+            readOnlyRootFilesystem: true
+          volumeMounts:
+            - name: config
+              mountPath: /config
+              readOnly: true
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: config
+          configMap:
+            name: platform-config
+        - name: tmp
+          emptyDir: {}
+---
+# Query API Service
+apiVersion: v1
+kind: Service
+metadata:
+  name: query-api
+  namespace: observability
+spec:
+  selector:
+    app: query-api
+  ports:
+    - name: http
+      port: 8080
+      targetPort: 8080
+  type: LoadBalancer
+---
+# HPA for Query API
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: query-api-hpa
+  namespace: observability
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: query-api
+  minReplicas: 3
+  maxReplicas: 20
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target:
+          type: Utilization
+          averageUtilization: 70
+    - type: Resource
+      resource:
+        name: memory
+        target:
+          type: Utilization
+          averageUtilization: 80
+---
+# ServiceAccount with Workload Identity
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: query-api-sa
+  namespace: observability
+  annotations:
+    azure.workload.identity/client-id: REPLACE_WITH_CLIENT_ID

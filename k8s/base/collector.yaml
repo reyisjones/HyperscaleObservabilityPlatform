@@ -1,0 +1,140 @@
+---
+# OTEL Collector DaemonSet
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: otel-collector-agent
+  namespace: observability
+spec:
+  selector:
+    matchLabels:
+      app: otel-collector-agent
+  template:
+    metadata:
+      labels:
+        app: otel-collector-agent
+    spec:
+      serviceAccountName: otel-collector-sa
+      tolerations:
+        - operator: Exists   # Run on all nodes including system
+      containers:
+        - name: otel-collector
+          image: otel/opentelemetry-collector-contrib:0.112.0
+          args:
+            - --config=/conf/daemonset.yaml
+          env:
+            - name: NODE_NAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: spec.nodeName
+            - name: POD_IP
+              valueFrom:
+                fieldRef:
+                  fieldPath: status.podIP
+          ports:
+            - containerPort: 4317
+              name: otlp-grpc
+              hostPort: 4317
+            - containerPort: 4318
+              name: otlp-http
+              hostPort: 4318
+            - containerPort: 8888
+              name: metrics
+          resources:
+            requests:
+              cpu: 200m
+              memory: 256Mi
+            limits:
+              cpu: "1"
+              memory: 512Mi
+          volumeMounts:
+            - name: config
+              mountPath: /conf
+      volumes:
+        - name: config
+          configMap:
+            name: otel-daemonset-config
+---
+# OTEL Gateway Deployment
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: otel-collector-gateway
+  namespace: observability
+spec:
+  replicas: 3
+  selector:
+    matchLabels:
+      app: otel-collector-gateway
+  template:
+    metadata:
+      labels:
+        app: otel-collector-gateway
+    spec:
+      containers:
+        - name: otel-collector
+          image: otel/opentelemetry-collector-contrib:0.112.0
+          args:
+            - --config=/conf/gateway.yaml
+          ports:
+            - containerPort: 4317
+              name: otlp-grpc
+            - containerPort: 9090
+              name: prometheus
+          resources:
+            requests:
+              cpu: "1"
+              memory: 2Gi
+            limits:
+              cpu: "4"
+              memory: 4Gi
+          volumeMounts:
+            - name: config
+              mountPath: /conf
+            - name: secrets
+              mountPath: /secrets
+              readOnly: true
+      volumes:
+        - name: config
+          configMap:
+            name: otel-gateway-config
+        - name: secrets
+          csi:
+            driver: secrets-store.csi.k8s.io
+            readOnly: true
+            volumeAttributes:
+              secretProviderClass: obs-secrets
+---
+# Gateway Service
+apiVersion: v1
+kind: Service
+metadata:
+  name: obs-collector-gateway
+  namespace: observability
+spec:
+  selector:
+    app: otel-collector-gateway
+  ports:
+    - name: otlp-grpc
+      port: 4317
+      targetPort: 4317
+  type: ClusterIP
+---
+# KEDA ScaledObject for gateway
+apiVersion: keda.sh/v1alpha1
+kind: ScaledObject
+metadata:
+  name: otel-gateway-scaler
+  namespace: observability
+spec:
+  scaleTargetRef:
+    name: otel-collector-gateway
+  minReplicaCount: 3
+  maxReplicaCount: 30
+  triggers:
+    - type: azure-eventhub
+      metadata:
+        connectionFromEnv: EVENTHUBS_CONNECTION
+        eventHubName: network-flows
+        consumerGroup: processing-cg
+        lagThreshold: "5000"
